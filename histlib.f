@@ -1,0 +1,107 @@
+C     Simple histogram library for EVENT2 - write to files
+      MODULE HISTDATA
+      IMPLICIT NONE
+      INTEGER, PARAMETER :: MAXHIST=100
+      INTEGER, PARAMETER :: MAXBINS=10000
+      TYPE HISTOGRAM
+          INTEGER :: NBINS
+          DOUBLE PRECISION :: XMIN, XMAX
+          DOUBLE PRECISION :: BINS(MAXBINS)
+          CHARACTER(LEN=60) :: NAME
+          LOGICAL :: BOOKED
+      END TYPE
+      TYPE(HISTOGRAM) :: HISTS(MAXHIST)
+      END MODULE
+
+      SUBROUTINE GBOOK1(ID,NAME,NBINS,XMIN,XMAX)
+      USE HISTDATA
+      IMPLICIT NONE
+      INTEGER ID,NBINS,I
+      CHARACTER*(*) NAME
+      DOUBLE PRECISION XMIN,XMAX
+C     Book a histogram
+      IF (ID.LT.1 .OR. ID.GT.MAXHIST) RETURN
+      IF (NBINS.GT.MAXBINS) RETURN
+      HISTS(ID)%NBINS = NBINS
+      HISTS(ID)%XMIN = XMIN
+      HISTS(ID)%XMAX = XMAX
+      HISTS(ID)%NAME = NAME
+      HISTS(ID)%BOOKED = .TRUE.
+      DO I=1,NBINS
+          HISTS(ID)%BINS(I) = 0.0D0
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE GFILL1(ID,X,WEIGHT)
+      USE HISTDATA
+      IMPLICIT NONE
+      INTEGER ID,IBIN
+      DOUBLE PRECISION X,WEIGHT,BINWIDTH
+C     Fill histogram
+      IF (ID.LT.1 .OR. ID.GT.MAXHIST) RETURN
+      IF (.NOT.HISTS(ID)%BOOKED) RETURN
+      IF (X.LT.HISTS(ID)%XMIN .OR. X.GE.HISTS(ID)%XMAX) RETURN
+      BINWIDTH = (HISTS(ID)%XMAX - HISTS(ID)%XMIN) / HISTS(ID)%NBINS
+      IBIN = INT((X - HISTS(ID)%XMIN) / BINWIDTH) + 1
+      IF (IBIN.GE.1 .AND. IBIN.LE.HISTS(ID)%NBINS) THEN
+          HISTS(ID)%BINS(IBIN) = HISTS(ID)%BINS(IBIN) + WEIGHT
+      ENDIF
+      RETURN
+      END
+
+      SUBROUTINE GSCALE(ID,FACTOR)
+      USE HISTDATA
+      IMPLICIT NONE
+      INTEGER ID,I
+      DOUBLE PRECISION FACTOR
+C     Scale histogram
+      IF (ID.LT.1 .OR. ID.GT.MAXHIST) RETURN
+      IF (.NOT.HISTS(ID)%BOOKED) RETURN
+      DO I=1,HISTS(ID)%NBINS
+          HISTS(ID)%BINS(I) = HISTS(ID)%BINS(I) * FACTOR
+      ENDDO
+      RETURN
+      END
+
+      SUBROUTINE GTOPDR(ID,I1,I2,I3)
+      USE HISTDATA
+      IMPLICIT NONE
+      INTEGER ID,I1,I2,I3,I,IUNIT
+      DOUBLE PRECISION X,BINWIDTH
+      CHARACTER(LEN=100) :: FILENAME
+      CHARACTER(LEN=60) :: CLEANNAME
+C     Output histogram to file
+      IF (ID.LT.1 .OR. ID.GT.MAXHIST) RETURN
+      IF (.NOT.HISTS(ID)%BOOKED) RETURN
+
+C     Clean the name for filename
+      CLEANNAME = HISTS(ID)%NAME
+      DO I=1,LEN_TRIM(CLEANNAME)
+          IF (CLEANNAME(I:I).EQ.' ') CLEANNAME(I:I) = '_'
+      ENDDO
+
+C     Create filename
+      WRITE(FILENAME,'(A,I0,A)') 'data/f_histogram_',ID,'.dat'
+
+C     Open file
+      IUNIT = 20 + ID
+      OPEN(UNIT=IUNIT,FILE=FILENAME,STATUS='UNKNOWN')
+
+C     Write header
+      WRITE(IUNIT,'(A,A)') '# ',TRIM(HISTS(ID)%NAME)
+      WRITE(IUNIT,'(A,I0,A,E12.6,A,E12.6)') '# nbins=',
+     $     HISTS(ID)%NBINS,', xmin=',HISTS(ID)%XMIN,
+     $     ', xmax=',HISTS(ID)%XMAX
+
+C     Write data
+      BINWIDTH = (HISTS(ID)%XMAX - HISTS(ID)%XMIN) / HISTS(ID)%NBINS
+      DO I=1,HISTS(ID)%NBINS
+          X = HISTS(ID)%XMIN + (I-0.5D0) * BINWIDTH
+          WRITE(IUNIT,'(E15.6,1X,E15.6)') X,
+     $         HISTS(ID)%BINS(I)/BINWIDTH
+      ENDDO
+
+      CLOSE(IUNIT)
+      RETURN
+      END

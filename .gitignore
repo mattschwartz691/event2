@@ -1,0 +1,8 @@
+data/
+*.o
+*.mod
+event2_f
+event2_cpp
+event2_cpp_orig
+.DS_Store
+randfile
